@@ -1,7 +1,35 @@
 # LACUNA · The Living Erratum
 
-An original 2D metroidvania about the names a drowned archive tried to erase. A living correction awakens carrying a porcelain name mask and a broken etching pen.
+لاکونا یک مترویدونیای دوبعدی دربارهٔ نام‌هایی است که بایگانیِ غرق‌شده سعی کرده از یاد ببرد. این نسخه اولین اتاق قابل بازی را در «آستانهٔ غرق‌شده» می‌سازد. شخصیت‌های این صحنه بازمانده، ورا و موریس هستند.
 
-The opening visual prototype is set in the Drowned Threshold. The Remnant, Vera and Morris inhabit an ink-and-gouache environment built from independently scrolling artwork and a separate collision layer.
+## اجرای وب
 
-راه آغاز دمو از آستانهٔ غرق‌شده می‌گذرد. بازمانده، ورا و موریس نخستین شخصیت‌هایی هستند که برای این صحنه طراحی شده‌اند.
+Use Node.js 22.12+ or 24.
+
+```sh
+npm ci
+npm run dev
+```
+
+`npm run build` checks TypeScript and writes the production web build to `dist/`. Serve the directory over HTTP. The build uses relative paths so it also works under a repository subpath.
+
+| Action | Keyboard | Touch | Standard gamepad |
+| --- | --- | --- | --- |
+| Move | ← / → or A / D | Left / right | Left stick or D-pad |
+| Jump | Z, ↑ or Space | Up | South face button |
+| Interact | E or Enter | Diamond | West face button |
+
+## How the room is assembled
+
+All visible environment pieces and character poses are original raster art in `public/art/`. The Phaser scene in `src/main.ts` positions them individually on a 1280 × 720 camera, across a 3240 px room. The same runtime serves touch and desktop input.
+
+| Artwork | Horizontal scroll factor | Role |
+| --- | ---: | --- |
+| `far.webp` | 0.19 | Distant flooded archive |
+| `archive.webp` | 0.52 | Middle arches and copper doors |
+| `floor.webp`, `books.webp`, and props | 1.00 | Playable surfaces and set dressing |
+| `ribs.webp` | 1.21 | Close foreground occlusion |
+
+Collision uses rectangular bodies placed on the upper lips of the visible surfaces. The smaller shelves can be jumped through from below. Character art uses five independent poses, with a separate player body to keep the feet and traversal consistent. Touch controls support holding a direction and jumping at the same time.
+
+The first pass covers traversal, dialogue, a revealed inscription, and a bell interaction. The planned combat, chapter progression, and packaged native builds are future milestones.
