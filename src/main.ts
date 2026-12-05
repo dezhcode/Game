@@ -3,18 +3,27 @@ import { createControls } from './controls';
 import { createInterface } from './interface';
 import './style.css';
 
-const WIDTH = 1280;
-const HEIGHT = 720;
+const WIDTH = 1120;
+const HEIGHT = 630;
+const CAMERA_TOP = 62;
 const WORLD_WIDTH = 3240;
+const WORLD_HEIGHT = 720;
 const GRAVITY = 1480;
 const PLAYER_SPEED = 335;
 const START_X = 230;
 const START_FLOOR = 550;
-const DEPTH = { far: -40, archive: -26, details: -12, surfaces: 2, companions: 4, player: 7, effects: 8, foreground: 12 };
+const DEPTH = { far: -40, archive: -26, light: -14, details: -12, surfaces: 2, companions: 4, player: 7, effects: 8, foreground: 12 };
 
+const backdrops = ['far', 'far-foundry', 'far-archive'] as const;
 const textures = [
-  'far', 'archive', 'floor', 'books', 'debris', 'bell', 'ribs', 'lantern',
+  ...backdrops, 'archive', 'gate', 'floor', 'books', 'debris', 'bell', 'ribs', 'lantern',
   'idle', 'run-a', 'run-b', 'jump', 'land', 'vera', 'morris',
+] as const;
+const thresholdDistrict = { start: 0, title: 'آستانهٔ غرق‌شده', surfaceTint: 0xa5b3c8 };
+const districts = [
+  { start: 2250, title: 'دروازهٔ بایگانی', surfaceTint: 0x9cbebd },
+  { start: 980, title: 'تالار ناقوس‌ساز', surfaceTint: 0xbca899 },
+  thresholdDistrict,
 ] as const;
 type Texture = typeof textures[number];
 type Floor = readonly [x: number, y: number, width: number, height: number, tile: 'floor' | 'books'];
@@ -46,6 +55,9 @@ class Threshold extends Phaser.Scene {
   private inscription!: Phaser.GameObjects.Text;
   private motes!: Phaser.GameObjects.Graphics;
   private glow!: Phaser.GameObjects.Image;
+  private lightNearPlayer!: Phaser.GameObjects.Image;
+  private scenery!: Phaser.GameObjects.Image[];
+  private district = thresholdDistrict.title;
   private jumpHeld = false;
   private interactHeld = false;
   private grounded = false;
@@ -68,14 +80,15 @@ class Threshold extends Phaser.Scene {
     if (textures.some((texture) => !this.textures.exists(texture))) return;
 
     const camera = this.cameras.main;
-    camera.setBounds(0, 0, WORLD_WIDTH, HEIGHT);
-    this.physics.world.setBounds(0, 0, WORLD_WIDTH, HEIGHT);
+    camera.setBounds(0, CAMERA_TOP, WORLD_WIDTH, HEIGHT).setScroll(0, CAMERA_TOP);
+    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.physics.world.setBoundsCollision(true, true, true, false);
     this.createScenery();
 
     const ground = this.physics.add.staticGroup();
     for (const [x, y, width, height, tile] of floors) {
-      this.picture(tile, x, y - 2, width, height, DEPTH.surfaces);
+      const district = districts.find((item) => x >= item.start) ?? thresholdDistrict;
+      this.picture(tile, x, y - 2, width, height, DEPTH.surfaces).setTint(district.surfaceTint);
       const collision = this.add.zone(x + width / 2, y + 9, width - 6, 18);
       this.physics.add.existing(collision, true);
       ground.add(collision);
@@ -94,10 +107,7 @@ class Threshold extends Phaser.Scene {
     this.physics.add.collider(this.player, ground);
     this.visual = this.add.image(START_X, START_FLOOR, 'idle').setDepth(DEPTH.player).setOrigin(.67, 1);
 
-    camera.startFollow(this.player, true, .105, 1, -188, 0);
-    for (const [x, y] of [[326, 516], [1056, 523], [2060, 474], [2845, 479]]) {
-      this.add.image(x, y, 'lamplight').setDisplaySize(350, 270).setAlpha(.24).setDepth(DEPTH.details);
-    }
+    this.updateView(0);
     this.drawAtmosphere(0);
     ui.ready();
   }
@@ -124,7 +134,7 @@ class Threshold extends Phaser.Scene {
     this.jumpHeld = input.jump || input.jumpPressed;
     this.grounded = grounded && !jumping;
 
-    if (this.player.y > HEIGHT + 115) {
+    if (this.player.y > WORLD_HEIGHT + 115) {
       const recovery = [...floors].reverse().find(([x]) => x + 55 < this.player.x - 100) ?? floors[0];
       const [x, y] = recovery;
       this.body.reset(Math.max(x + 110, START_X), y - 51);
@@ -146,7 +156,27 @@ class Threshold extends Phaser.Scene {
     const sinceBell = time - this.bellTime;
     this.bell.rotation = sinceBell < 3700 ? Math.sin(sinceBell / 105) * .14 * Math.exp(-sinceBell / 870) : 0;
     this.glow.setAlpha(sinceBell < 1800 ? .48 * (1 - sinceBell / 1800) : 0);
+    this.updateView(delta);
     this.drawAtmosphere(time);
+  }
+
+  private updateView(delta: number) {
+    const camera = this.cameras.main;
+    const lead = this.body.velocity.x * .22;
+    const target = Phaser.Math.Clamp(this.player.x - WIDTH * .46 + lead, 0, WORLD_WIDTH - WIDTH);
+    const scroll = Phaser.Math.Linear(camera.scrollX, target, 1 - Math.exp(-delta / 120));
+    camera.setScroll(Math.abs(scroll - target) < .15 ? target : scroll, CAMERA_TOP);
+
+    this.scenery[0].setX(-16 - scroll * .12);
+    this.scenery[1].setX(-35 - scroll * .105).setAlpha(Phaser.Math.SmoothStep(scroll, 310, 690));
+    this.scenery[2].setX(25 - scroll * .145).setAlpha(Phaser.Math.SmoothStep(scroll, 1260, 1600));
+    this.lightNearPlayer.setPosition(this.player.x, this.body.bottom - 54);
+
+    const district = districts.find((item) => this.player.x >= item.start) ?? thresholdDistrict;
+    if (district.title !== this.district) {
+      this.district = district.title;
+      ui.region(district.title);
+    }
   }
 
   private picture(key: Texture, x: number, y: number, width: number, height: number, depth: number, scroll = 1) {
@@ -155,38 +185,49 @@ class Threshold extends Phaser.Scene {
   }
 
   private createScenery() {
-    this.picture('far', 0, -33, 1790, 894, DEPTH.far, .19).setTint(0xb9c8d9);
-    this.picture('archive', -105, 158, 1220, 407, DEPTH.archive, .52).setTint(0xabb8cb);
-    this.picture('archive', 1100, 211, 1280, 426, DEPTH.archive, .52).setFlipX(true).setTint(0x9ca9bc);
-    this.picture('archive', 2080, 79, 1432, 477, DEPTH.archive, .52).setTint(0xbac3cd);
-    this.picture('debris', 40, 493, 170, 60, DEPTH.details);
-    this.picture('debris', 716, 509, 115, 41, DEPTH.details).setFlipX(true);
-    this.picture('debris', 1381, 490, 192, 67, DEPTH.details);
-    this.picture('debris', 2832, 456, 154, 58, DEPTH.details).setFlipX(true);
-    for (const [x, y] of [[326, 491], [1056, 498], [2060, 451], [2845, 453]]) {
-      this.picture('lantern', x - 20, y, 40, 60, DEPTH.companions);
+    this.scenery = backdrops.map((key, i) =>
+      this.picture(key, -25, -65, 1460, 822, DEPTH.far + i, 0).setScrollFactor(0).setAlpha(i === 0 ? 1 : 0));
+    this.picture('archive', -180, 191, 1130, 376, DEPTH.archive, .74).setTint(0x8d9cb8).setFlipX(true);
+    this.picture('archive', 960, 252, 995, 327, DEPTH.archive, .74).setTint(0x8c7e82);
+    this.picture('archive', 1990, 205, 1240, 355, DEPTH.archive, .74).setTint(0x829caa);
+    this.picture('gate', 2910, 142, 280, 372, DEPTH.details).setTint(0x9cb1b7);
+    this.picture('debris', 40, 493, 170, 60, DEPTH.details).setTint(0xadb3c9);
+    this.picture('debris', 716, 509, 115, 41, DEPTH.details).setFlipX(true).setTint(0xa4adbd);
+    this.picture('debris', 1381, 490, 192, 67, DEPTH.details).setTint(0xb2a4aa);
+    this.picture('debris', 2832, 456, 154, 58, DEPTH.details).setFlipX(true).setTint(0x9aafb5);
+
+    this.makeLight();
+    this.lightNearPlayer = this.light(0, 0, 320, 268, 0x6784ca, .20);
+    this.light(626, 434, 570, 446, 0x507cbb, .26);
+    this.light(1306, 442, 600, 434, 0xa96b50, .24);
+    this.light(2593, 390, 650, 590, 0x356e80, .29);
+    for (const [x, y, tint] of [[326, 492, 0x9c8d79], [1056, 498, 0xb17847], [2060, 451, 0xa77b66], [2845, 453, 0x649b97]]) {
+      this.picture('lantern', x - 19, y, 38, 59, DEPTH.companions).setTint(tint);
+      this.light(x, y + 23, 180, 210, tint, .28);
     }
 
-    this.picture('vera', 592, 411, 115, 139, DEPTH.companions);
-    this.picture('morris', 1208, 374, 165, 181, DEPTH.companions);
-    this.bell = this.picture('bell', 2593, 238, 108, 201, DEPTH.companions).setOrigin(.5, .03);
+    this.picture('vera', 592, 411, 115, 139, DEPTH.companions).setTint(0xb9c5d8);
+    this.picture('morris', 1208, 374, 165, 181, DEPTH.companions).setTint(0xb7a996);
+    this.bell = this.picture('bell', 2593, 167, 167, 274, DEPTH.companions).setOrigin(.5, .03).setTint(0xa4b4b8);
     this.inscription = this.add.text(658, 340, 'سوگواری موقوف', {
       fontFamily: 'system-ui, sans-serif', fontSize: '20px', color: '#bce0ff', stroke: '#233546', strokeThickness: 3,
     }).setOrigin(.5).setDepth(DEPTH.effects).setAlpha(0);
 
-    this.makeLight();
-    this.glow = this.add.image(2593, 419, 'lamplight').setDepth(DEPTH.effects)
-      .setDisplaySize(370, 290).setAlpha(0);
+    this.glow = this.light(2593, 418, 374, 300, 0x558caa, 0);
     this.motes = this.add.graphics().setDepth(DEPTH.effects).setScrollFactor(0);
     for (const [x, y, width, height, mirror] of [
-      [-150, 549, 350, 180, false],
-      [684, 624, 307, 138, true],
-      [2145, 606, 321, 148, false],
-      [2910, 612, 332, 149, true],
-      [3640, 531, 401, 206, true],
+      [-154, 546, 360, 197, false],
+      [765, 623, 391, 150, true],
+      [2138, 598, 396, 185, false],
+      [2912, 604, 364, 156, true],
+      [3635, 536, 420, 206, true],
     ] as const) {
       this.picture('ribs', x, y, width, height, DEPTH.foreground, 1.21)
-        .setFlipX(mirror).setTint(0x474754);
+        .setFlipX(mirror).setTint(0x3c4256);
+    }
+    for (const [x, y, width, height] of [[-72, 12, 430, 225], [746, 15, 486, 196], [2340, 34, 490, 191], [3380, 4, 460, 236]]) {
+      this.picture('ribs', x, y, width, height, DEPTH.foreground, 1.14)
+        .setFlipY(true).setTint(0x424a60);
     }
   }
 
@@ -194,12 +235,18 @@ class Threshold extends Phaser.Scene {
     const texture = this.textures.createCanvas('lamplight', 128, 128)!;
     const ctx = texture.getContext();
     const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gradient.addColorStop(0, '#ffe0a2a6');
-    gradient.addColorStop(.35, '#c9874c66');
-    gradient.addColorStop(1, '#c9874c00');
+    gradient.addColorStop(0, '#ffffffee');
+    gradient.addColorStop(.35, '#ffffff6d');
+    gradient.addColorStop(.7, '#ffffff19');
+    gradient.addColorStop(1, '#ffffff00');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
     texture.refresh();
+  }
+
+  private light(x: number, y: number, width: number, height: number, tint: number, alpha: number) {
+    return this.add.image(x, y, 'lamplight').setDisplaySize(width, height).setTint(tint)
+      .setDepth(DEPTH.light).setBlendMode(Phaser.BlendModes.ADD).setAlpha(alpha);
   }
 
   private animatePlayer(time: number, delta: number) {
@@ -219,11 +266,11 @@ class Threshold extends Phaser.Scene {
   private drawAtmosphere(time: number) {
     const graphics = this.motes.clear();
     const scroll = this.cameras.main.scrollX;
-    for (let index = 0; index < 55; index++) {
+    for (let index = 0; index < 33; index++) {
       const px = Phaser.Math.Wrap(index * 137.57 - scroll * .67 + time * .013, 0, WIDTH);
       const py = Phaser.Math.Wrap(index * 71.81 + time * (.012 + index % 4 * .013), 85, HEIGHT);
-      const alpha = .10 + (Math.sin(index * 7.3 + time * .0017) + 1) * .11;
-      graphics.lineStyle(index % 5 === 0 ? 1.5 : 1, index % 7 ? 0xbac9db : 0xe7b47f, alpha);
+      const alpha = .035 + (Math.sin(index * 7.3 + time * .0017) + 1) * .075;
+      graphics.lineStyle(index % 5 === 0 ? 1.25 : 1, index % 7 ? 0x8eaec9 : 0xb2a4a0, alpha);
       graphics.lineBetween(px, py, px + 1.8, py + 5 + index % 6);
     }
   }
@@ -251,7 +298,7 @@ new Phaser.Game({
   parent: 'game',
   width: WIDTH,
   height: HEIGHT,
-  backgroundColor: '#161c26',
+  backgroundColor: '#080a12',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { gravity: { x: 0, y: GRAVITY } } },
   scene: Threshold,

@@ -8,6 +8,7 @@ export function createInterface() {
   const speaker = element('speaker');
   const line = element('line');
   const prompt = element('prompt');
+  const region = element('region');
   const sound = element<HTMLButtonElement>('sound');
   const frame = element('frame');
   const fullscreen = element<HTMLButtonElement>('fullscreen');
@@ -41,6 +42,7 @@ export function createInterface() {
 
   return {
     ready() { loading.hidden = true; },
+    region(title: string) { region.textContent = title; },
     error() { loading.textContent = 'تصاویر صحنه بارگذاری نشدند. صفحه را دوباره باز کنید.'; },
     prompt(text: string) {
       prompt.hidden = !text;

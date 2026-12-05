@@ -21,14 +21,17 @@ npm run dev
 
 ## How the room is assembled
 
-All visible environment pieces and character poses are original raster art in `public/art/`. The Phaser scene in `src/main.ts` positions them individually on a 1280 × 720 camera, across a 3240 px room. The same runtime serves touch and desktop input.
+All visible environment pieces and character poses are original raster art in `public/art/`. The Phaser scene in `src/main.ts` positions them individually on a 1120 × 630 camera, across a 3240 px room. The same runtime serves touch and desktop input.
 
 | Artwork | Horizontal scroll factor | Role |
 | --- | ---: | --- |
-| `far.webp` | 0.19 | Distant flooded archive |
-| `archive.webp` | 0.52 | Middle arches and copper doors |
+| `far.webp`, `far-foundry.webp`, `far-archive.webp` | 0.11–0.15 | Painted backdrops for the cistern, foundry, and archive |
+| `archive.webp` | 0.74 | Middle arches |
+| `gate.webp` | 1.00 | Archive gate landmark |
 | `floor.webp`, `books.webp`, and props | 1.00 | Playable surfaces and set dressing |
-| `ribs.webp` | 1.21 | Close foreground occlusion |
+| `ribs.webp` | 1.14–1.21 | Close ceiling and foreground occlusion |
+
+The camera follows the player horizontally with a short velocity-based lead. Background plates blend as the camera moves between the three districts, while the encounter art and collision stay anchored in world coordinates. Small pools of local light leave the edges of the room dark.
 
 Collision uses rectangular bodies placed on the upper lips of the visible surfaces. The smaller shelves can be jumped through from below. Character art uses five independent poses, with a separate player body to keep the feet and traversal consistent. Touch controls support holding a direction and jumping at the same time.
 
